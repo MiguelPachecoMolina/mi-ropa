@@ -68,7 +68,7 @@ function errMsg(e) {
 function cfg() {
   const c = window.APP_CONFIG || {};
   return {
-    url: (c.SUPABASE_URL || localStorage.getItem('sb_url') || '').trim().replace(/\/+$/, ''),
+    url: (c.SUPABASE_URL || localStorage.getItem('sb_url') || '').trim().replace(/\/(rest\/v1\/?)?$/, '').replace(/\/+$/, ''),
     key: (c.SUPABASE_KEY || localStorage.getItem('sb_key') || '').trim(),
   };
 }
