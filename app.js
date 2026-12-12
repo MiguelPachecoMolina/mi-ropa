@@ -460,7 +460,7 @@ function vAgregar() {
     <label class="field">Nombre corto (opcional)</label>
     <input data-bind="nombre" value="${esc(a.nombre)}" placeholder="Sudadera gris UNAM">
   </div>
-  <details class="more"><summary>Más datos (opcional)</summary>
+  <details class="more" id="a-mas" ${S.masAbierto ? 'open' : ''}><summary>Más datos (opcional)</summary>
     <label class="field">Color principal</label>
     <input data-bind="color" value="${esc(a.color)}" placeholder="Gris">
     <label class="field">Estilo</label>
@@ -1080,6 +1080,9 @@ document.addEventListener('change', async (ev) => {
     } catch (e) { toast(errMsg(e), 4000); }
   }
 });
+
+// "Más datos" se queda abierto aunque la pantalla se vuelva a dibujar.
+document.addEventListener('toggle', (ev) => { if (ev.target.id === 'a-mas') S.masAbierto = ev.target.open; }, true);
 
 // Deslizar a los lados sobre la foto también la gira.
 let _tx = null;
