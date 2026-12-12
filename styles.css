@@ -274,3 +274,17 @@ details.more summary { font-weight: 600; padding: 8px 0; }
 .err { color: var(--sucia); font-size: 14px; margin-top: 10px; }
 
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }
+
+/* Barra de búsqueda y filtros (una sola línea) */
+.toolbar { display: flex; gap: 8px; padding: 2px 16px 14px; }
+.buscar { flex: 1; display: flex; align-items: center; gap: 8px; background: var(--card); border-radius: 99px; padding: 0 6px 0 16px; height: 46px; color: var(--muted); }
+.buscar svg { width: 18px; height: 18px; flex: none; }
+.buscar input { background: none; padding: 0; height: 100%; border-radius: 0; color: var(--ink); }
+.buscar input::-webkit-search-cancel-button { display: none; }
+.tbtn { flex: none; position: relative; width: 46px; height: 46px; border-radius: 50%; border: 0; background: var(--card); display: grid; place-items: center; padding: 0; }
+.tbtn svg { width: 20px; height: 20px; }
+.tbtn.on { background: var(--ink); color: var(--bg); }
+.tbtn b { position: absolute; top: -2px; right: -2px; min-width: 18px; height: 18px; border-radius: 9px; background: var(--sucia); color: #fff; font-size: 11px; display: grid; place-items: center; padding: 0 4px; }
+.aviso { display: flex; align-items: center; gap: 8px; width: calc(100% - 32px); margin: 0 16px 10px; padding: 8px 14px; border: 0; border-radius: 99px; background: var(--card); font-size: 13px; text-align: left; }
+.aviso i { width: 7px; height: 7px; border-radius: 50%; flex: none; }
+.aviso span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }

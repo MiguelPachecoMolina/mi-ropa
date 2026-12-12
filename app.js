@@ -171,6 +171,8 @@ const ICON = {
   sun: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M2 12h2M20 12h2M5 5l1.4 1.4M17.6 17.6 19 19M5 19l1.4-1.4M17.6 6.4 19 5"/></svg>',
   mas: '<svg viewBox="0 0 24 24" fill="currentColor"><circle cx="5" cy="12" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="19" cy="12" r="2"/></svg>',
   azar: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7h3c5 0 7 10 12 10h3M3 17h3c2 0 3.5-1.6 4.7-3.6M13.3 9.6C14.5 7.6 16 7 18 7h3M18 4l3 3-3 3M18 14l3 3-3 3"/></svg>',
+  lupa: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><circle cx="11" cy="11" r="6.5"/><path d="m16 16 4 4"/></svg>',
+  filtro: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2"/><circle cx="10" cy="17" r="2"/></svg>',
   camara: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"><path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/></svg>',
 };
 const SWASH = '<svg viewBox="0 0 200 12" preserveAspectRatio="none" aria-hidden="true"><path d="M2 10 Q90 2 198 4" stroke="currentColor" stroke-width="3.5" fill="none" stroke-linecap="round"/></svg>';
@@ -229,49 +231,59 @@ function fila(p, accion, texto, sub) {
 }
 
 /* ---------- Mi ropa ---------- */
+function filtrar(sinLugar) {
+  const f = S.f;
+  const q = f.q.trim().toLowerCase();
+  return S.prendas.filter((p) =>
+    (sinLugar || f.lugar === 'todas' || p.lugar === f.lugar) &&
+    (!f.estado || p.estado === f.estado) &&
+    (!f.tipo || p.tipo === f.tipo) &&
+    (!q || [p.nombre, p.color, p.notas, tipo(p.tipo).nombre, p.prestada_a].some((x) => x && x.toLowerCase().includes(q))));
+}
+// Filtros extra activos (el lugar de siempre es "donde estoy", no cuenta).
+const nFiltros = () => (S.f.lugar !== S.aqui ? 1 : 0) + (S.f.estado ? 1 : 0) + (S.f.tipo ? 1 : 0);
+
 function vRopa() {
   const f = S.f;
-  const cuenta = (l) => S.prendas.filter((p) => p.lugar === l).length;
-  const q = f.q.trim().toLowerCase();
-  const lista = S.prendas.filter((p) =>
-    (f.lugar === 'todas' || p.lugar === f.lugar) &&
-    (S.modo === 'perchero' || ((!f.estado || p.estado === f.estado) &&
-    (!f.tipo || p.tipo === f.tipo) &&
-    (!q || [p.nombre, p.color, p.notas, tipo(p.tipo).nombre, p.prestada_a].some((x) => x && x.toLowerCase().includes(q))))));
-
+  const lista = filtrar();
+  const n = nFiltros();
   const avisos = S.prendas
     .filter((p) => p.lugar === 'prestada' && dias(p.lugar_desde) > DIAS_PRESTADA)
-    .map((p) => `<div class="alert" data-a="open" data-id="${p.id}">⚠️ <b>${esc(prestadaA(p))}</b> tiene tu ${esc(titulo(p).toLowerCase())} desde hace ${dias(p.lugar_desde)} días.</div>`)
+    .map((p) => `<button class="aviso" data-a="open" data-id="${p.id}"><i class="bg-usada"></i><span><b>${esc(prestadaA(p))}</b> tiene tu ${esc(titulo(p).toLowerCase())} · ${dias(p.lugar_desde)} días</span></button>`)
     .join('');
+  const resumen = [
+    f.lugar === 'todas' ? 'En todos lados' : `En ${L[f.lugar]}`,
+    f.estado && ESTADOS.find(([v]) => v === f.estado)[1],
+    f.tipo && tipo(f.tipo).nombre,
+  ].filter(Boolean).join(' · ');
 
-  const tiposUsados = S.tipos.filter((t) => S.prendas.some((p) => p.tipo === t.clave));
+  const barra = `<div class="toolbar">
+    <label class="buscar">${ICON.lupa}<input id="f-q" type="search" placeholder="Buscar" value="${esc(f.q)}" autocomplete="off"></label>
+    <button class="tbtn ${n ? 'on' : ''}" data-a="filtros" aria-label="Filtros">${ICON.filtro}${n ? `<b>${n}</b>` : ''}</button>
+    <button class="tbtn" data-a="modo" data-v="${S.modo === 'perchero' ? 'grid' : 'perchero'}" aria-label="${S.modo === 'perchero' ? 'Ver en cuadrícula' : 'Ver en perchero'}">${S.modo === 'perchero' ? ICON.grid : ICON.perchero}</button>
+  </div>`;
 
-  const vista = `<div class="vista"><div class="seg">
-    <button data-a="modo" data-v="grid" class="${S.modo === 'grid' ? 'on' : ''}">${ICON.grid}Cuadrícula</button>
-    <button data-a="modo" data-v="perchero" class="${S.modo === 'perchero' ? 'on' : ''}">${ICON.perchero}Perchero</button></div></div>`;
   const cuerpo = !lista.length
-    ? `<div class="empty">${S.prendas.length ? 'Nada con estos filtros.' : 'Aún no registras ropa.<br><br><button class="btn" data-a="nav" data-v="agregar">Agregar mi primera prenda</button>'}</div>`
+    ? `<div class="empty">${S.prendas.length ? `Nada con estos filtros.<br><br><button class="chip" data-a="flimpiar">Quitar filtros</button>` : 'Aún no registras ropa.<br><br><button class="btn" data-a="nav" data-v="agregar">Agregar mi primera prenda</button>'}</div>`
     : S.modo === 'perchero' ? perchero(lista)
-    : `<div class="grid">${lista.map((p, i) => tarjeta(p).replace('class="card ', `style="animation-delay:${Math.min(i, 12) * 40}ms" class="card `)).join('')}</div>`;
+    : `<div class="grid">${lista.map((p, i) => tarjeta(p, CASAS.includes(f.lugar) ? { sub: tipo(p.tipo).nombre } : {}).replace('class="card ', `style="animation-delay:${Math.min(i, 12) * 40}ms" class="card `)).join('')}</div>`;
 
-  return header('Mi clóset', BRUSH[S.modo === 'perchero' ? 'perchero' : 'ropa']) + avisos + `
-  <div class="chips">
-    <button class="chip ${f.lugar === 'todas' ? 'on' : ''}" data-a="flugar" data-v="todas">Todas <b>${S.prendas.length}</b></button>
-    ${LUGARES.map(([v, t]) => {
-      const n = cuenta(v);
-      if (!n && !CASAS.includes(v) && f.lugar !== v) return '';
-      return `<button class="chip ${f.lugar === v ? 'on' : ''}" data-a="flugar" data-v="${v}">${t} <b>${n}</b></button>`;
-    }).join('')}
-  </div>
-  ${S.modo === 'perchero' ? '' : `<div class="chips" style="padding-top:0">
-    <button class="chip ${!f.estado ? 'on' : ''}" data-a="festado" data-v="">Todos</button>
-    ${ESTADOS.map(([v, t]) => `<button class="chip ${f.estado === v ? 'on' : ''}" data-a="festado" data-v="${v}">${t}</button>`).join('')}
-  </div>
-  <div class="filters row">
-    <select id="f-tipo"><option value="">Todos los tipos</option>${tiposUsados.map((t) => `<option value="${t.clave}" ${f.tipo === t.clave ? 'selected' : ''}>${esc(t.nombre)}</option>`).join('')}</select>
-    <input id="f-q" type="search" placeholder="Buscar…" value="${esc(f.q)}">
-  </div>`}
-  ${vista}${cuerpo}`;
+  return header('Mi clóset', BRUSH[S.modo === 'perchero' ? 'perchero' : 'ropa']) + `
+  <div class="kicker"><span>${esc(resumen)}</span><span>${lista.length} prenda${lista.length === 1 ? '' : 's'}</span></div>
+  ${avisos}${barra}${cuerpo}`;
+}
+
+function hojaFiltros() {
+  const f = S.f;
+  const cuenta = (l) => (l === 'todas' ? S.prendas.length : S.prendas.filter((p) => p.lugar === l).length);
+  const lugares = [['todas', 'Todas'], ...LUGARES].filter(([v]) => v === 'todas' || CASAS.includes(v) || cuenta(v) || f.lugar === v);
+  const tiposUsados = S.tipos.filter((t) => S.prendas.some((p) => p.tipo === t.clave));
+  const total = filtrar().length;
+  return `<h3>Filtros</h3>
+  <div class="block"><div class="lbl">Dónde</div><div class="chips wrapchips">${lugares.map(([v, t]) => `<button class="chip ${f.lugar === v ? 'on' : ''}" data-a="flugar" data-v="${v}">${t} <b>${cuenta(v)}</b></button>`).join('')}</div></div>
+  <div class="block"><div class="lbl">Cómo está</div><div class="chips wrapchips"><button class="chip ${!f.estado ? 'on' : ''}" data-a="festado" data-v="">Todas</button>${ESTADOS.map(([v, t]) => `<button class="chip ${f.estado === v ? 'on' : ''}" data-a="festado" data-v="${v}">${t}</button>`).join('')}</div></div>
+  <div class="block"><div class="lbl">Tipo</div><div class="chips wrapchips"><button class="chip ${!f.tipo ? 'on' : ''}" data-a="ftipo" data-v="">Todos</button>${tiposUsados.map((t) => `<button class="chip ${f.tipo === t.clave ? 'on' : ''}" data-a="ftipo" data-v="${t.clave}">${esc(t.nombre)}</button>`).join('')}</div></div>
+  <div class="btngrid" style="margin-top:18px"><button class="btn sec" data-a="flimpiar">Limpiar</button><button class="btn" data-a="cerrar">Ver ${total} prenda${total === 1 ? '' : 's'}</button></div>`;
 }
 
 /* ---------- Perchero: tu ropa colgada, se balancea al deslizar ---------- */
@@ -557,12 +569,13 @@ function cerrarHoja() {
 }
 
 function renderSheet() {
-  const p = byId(S.sheet.id);
-  if (!p) return cerrarHoja();
   const w = $('#sheet');
   const m = S.sheet.mode;
+  const p = byId(S.sheet.id);
+  if (!p && m !== 'filtros') return cerrarHoja();
   let cuerpo = '';
-  if (m === 'ver') cuerpo = hojaVer(p);
+  if (m === 'filtros') cuerpo = hojaFiltros();
+  else if (m === 'ver') cuerpo = hojaVer(p);
   else if (m === 'mover') cuerpo = hojaMover(p);
   else if (m === 'prestar') cuerpo = hojaPrestar(p);
   else if (m === 'mochila') cuerpo = hojaMochila(p);
@@ -688,6 +701,9 @@ const A = {
     if (sal) await S.sb.auth.signOut();
   },
   flugar(d) { S.f.lugar = d.v; render(); },
+  ftipo(d) { S.f.tipo = d.v; render(); },
+  filtros() { abrirHoja(null, 'filtros'); },
+  flimpiar() { S.f.lugar = S.aqui; S.f.estado = ''; S.f.tipo = ''; S.f.q = ''; cerrarHoja(); render(); },
   tema() {
     const t = oscuro() ? 'light' : 'dark';
     document.documentElement.dataset.theme = t;
