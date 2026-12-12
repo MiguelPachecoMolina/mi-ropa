@@ -23,6 +23,7 @@ const S = {
   sheet: null,           // { id, mode }
   add: null,
   quick: localStorage.getItem('quick') === '1',
+  autoFondo: localStorage.getItem('autoFondo') !== '0',
   added: 0,
   busy: false,
   modo: localStorage.getItem('modo') === 'perchero' ? 'perchero' : 'grid',
@@ -389,7 +390,7 @@ function prestadaA(p) {
 /* ---------- Agregar ---------- */
 function nuevoAdd(prev) {
   return {
-    blob: null, preview: '',
+    blob: null, preview: '', ext: 'jpg', orig: null, origPrev: '', sinFondo: null, fondo: '', job: 0,
     tipo: prev ? prev.tipo : '',
     lugar: prev ? prev.lugar : S.aqui,
     estado: prev ? prev.estado : 'limpia',
@@ -400,12 +401,25 @@ function nuevoAdd(prev) {
 function vAgregar() {
   if (!S.add) S.add = nuevoAdd();
   const a = S.add;
-  const listo = a.blob && a.tipo && a.lugar;
+  const procesando = a.fondo === 'procesando';
+  const listo = a.blob && a.tipo && a.lugar && !procesando;
   return header('Agregar', BRUSH.agregar) + `
-  <label class="photo-pick">
+  <label class="photo-pick ${procesando ? 'busy' : ''}">
     ${a.preview ? `<img src="${a.preview}" alt="">` : `<div class="center"><div class="big">${ICON.camara}</div><div><b>Tomar foto</b></div><div class="muted small">o elegir de tus fotos</div></div>`}
-    <input type="file" id="a-foto" accept="image/*">
+    ${procesando ? `<div class="fondo-msg"><span class="spin"></span><span id="fondo-prog">Quitando el fondo…</span></div>` : ''}
+    <input type="file" id="a-foto" accept="image/*" ${procesando ? 'disabled' : ''}>
   </label>
+  ${a.orig ? `<div class="chips" style="justify-content:center;padding-top:0">
+    ${a.sinFondo ? `<button class="chip ${a.ext === 'webp' ? 'on' : ''}" data-a="aver" data-v="webp">✨ Sin fondo</button>` : ''}
+    <button class="chip ${a.ext === 'jpg' ? 'on' : ''}" data-a="aver" data-v="jpg">Foto original</button>
+    ${!a.sinFondo && !procesando ? `<button class="chip" data-a="afondo">✨ Quitar fondo</button>` : ''}
+  </div>` : ''}
+  <div class="wrap" style="padding-top:0;padding-bottom:0">
+    <label class="row" style="justify-content:flex-start;gap:10px;margin:0">
+      <input type="checkbox" id="a-auto" style="width:22px;height:22px;flex:0 0 auto" ${S.autoFondo ? 'checked' : ''}>
+      <span style="flex:1" class="small">Quitar el fondo automáticamente al tomar la foto</span>
+    </label>
+  </div>
   ${S.quick && S.added ? `<p class="sub">⚡ Modo rápido: llevas <b>${S.added}</b> en esta tanda. El tipo y el lugar se quedan igual.</p>` : ''}
   <h2 class="sec">Tipo</h2>
   <div class="chips wrapchips" style="padding:8px 14px">${S.tipos.map((t) => `<button class="chip ${a.tipo === t.clave ? 'on' : ''}" data-a="atipo" data-v="${t.clave}">${esc(t.nombre)}</button>`).join('')}</div>
@@ -461,14 +475,57 @@ async function comprimir(file) {
   }
 }
 
+const MIME = { jpg: 'image/jpeg', webp: 'image/webp' };
+const esRecorte = (path) => /\.webp$/.test(path || '');
+let _fondo = null;
+const fondoMod = () => (_fondo ||= import('./vendor/fondo.mjs').catch((e) => { _fondo = null; throw e; }));
+
+// Quita el fondo de la foto de Agregar sin bloquear la pantalla.
+async function procesarFondo() {
+  const a = S.add;
+  if (!a || !a.orig) return;
+  const job = ++a.job;
+  a.fondo = 'procesando';
+  render();
+  try {
+    const mod = await fondoMod();
+    const r = await mod.quitarFondo(a.orig, (etapa, x) => {
+      const el = $('#fondo-prog');
+      if (!el) return;
+      el.textContent = etapa === 'descarga'
+        ? `Bajando el quitafondos (solo la 1ª vez, ~45 MB) ${Math.round(x * 100)}%`
+        : etapa === 'cargando' ? 'Preparando…' : 'Quitando el fondo…';
+    });
+    if (S.add !== a || job !== a.job) return URL.revokeObjectURL(r.url);
+    a.sinFondo = r;
+    a.blob = r.blob; a.preview = r.url + '#cut'; a.ext = 'webp'; a.fondo = 'listo';
+  } catch (e) {
+    console.warn(e);
+    if (S.add !== a || job !== a.job) return;
+    a.fondo = 'error';
+    toast(e.message === 'No encontré la prenda en la foto'
+      ? 'No encontré la prenda en la foto. Se queda la foto original.'
+      : 'No pude quitar el fondo. Se queda la foto original.', 4000);
+  }
+  if (S.view === 'agregar') render();
+}
+
+async function subirFoto(id, foto) {
+  const path = `${S.user.id}/${id}-${Date.now().toString(36)}.${foto.ext}`;
+  const up = await S.sb.storage.from(BUCKET).upload(path, foto.blob, { contentType: MIME[foto.ext], upsert: false });
+  if (up.error) throw up.error;
+  S.urls[path] = { u: URL.createObjectURL(foto.blob) + (foto.ext === 'webp' ? '#cut' : ''), exp: Infinity };
+  return path;
+}
+
 async function guardarPrenda() {
   const a = S.add;
-  if (!a.blob || !a.tipo || S.busy) return;
+  if (!a.blob || !a.tipo || S.busy || a.fondo === 'procesando') return;
   S.busy = true; render();
   const id = crypto.randomUUID();
-  const path = `${S.user.id}/${id}.jpg`;
+  const path = `${S.user.id}/${id}.${a.ext}`;
   try {
-    const up = await S.sb.storage.from(BUCKET).upload(path, a.blob, { contentType: 'image/jpeg', upsert: false });
+    const up = await S.sb.storage.from(BUCKET).upload(path, a.blob, { contentType: MIME[a.ext], upsert: false });
     if (up.error) throw up.error;
     const fila = {
       id, foto_path: path, tipo: a.tipo, lugar: a.lugar, estado: a.estado,
@@ -650,7 +707,8 @@ function hojaEditar(p) {
   <label class="field">Usos antes de lavar (vacío = ${tipo(p.tipo).usos_antes_de_lavar}, lo normal para ${esc(tipo(p.tipo).nombre.toLowerCase())})</label>
   <input id="e-usos" type="number" inputmode="numeric" min="1" value="${p.usos_max || ''}">
   <label class="field">Notas</label><textarea id="e-notas">${esc(p.notas || '')}</textarea>
-  <label class="field">Cambiar foto</label><input id="e-foto" type="file" accept="image/*">
+  <label class="field">Cambiar foto ${S.autoFondo ? '(se le quita el fondo)' : ''}</label><input id="e-foto" type="file" accept="image/*">
+  ${!esRecorte(p.foto_path) ? `<button class="btn sec" style="margin-top:10px" data-a="fondoEd" data-id="${p.id}">✨ Quitar el fondo a la foto actual</button>` : ''}
   <div style="margin-top:16px"><button class="btn" data-a="guardarEd" data-id="${p.id}">Guardar cambios</button>
   <button class="btn sec" data-a="ver" data-id="${p.id}">Cancelar</button>
   <button class="btn danger" data-a="borrar" data-id="${p.id}">Borrar prenda</button></div>`;
@@ -752,6 +810,13 @@ const A = {
   aestilo(d) { tog(S.add.estilos, d.v); render(); },
   aclima(d) { tog(S.add.clima, d.v); render(); },
   guardar() { guardarPrenda(); },
+  aver(d) {
+    const a = S.add;
+    if (d.v === 'webp' && a.sinFondo) { a.blob = a.sinFondo.blob; a.preview = a.sinFondo.url + '#cut'; a.ext = 'webp'; }
+    if (d.v === 'jpg' && a.orig) { a.blob = a.orig; a.preview = a.origPrev; a.ext = 'jpg'; }
+    render();
+  },
+  afondo() { procesarFondo(); },
 
   // Hoja
   async use(d) {
@@ -802,15 +867,46 @@ const A = {
       clima: [...document.querySelectorAll('input[name=e-clima]:checked')].map((i) => i.value),
     };
     const archivo = $('#e-foto').files[0];
+    let viejo = null;
     if (archivo) {
       try {
-        const blob = await comprimir(archivo);
-        const up = await S.sb.storage.from(BUCKET).upload(p.foto_path, blob, { contentType: 'image/jpeg', upsert: true });
-        if (up.error) throw up.error;
-        S.urls[p.foto_path] = { u: URL.createObjectURL(blob), exp: Infinity };
+        let foto = { blob: await comprimir(archivo), ext: 'jpg' };
+        if (S.autoFondo) {
+          toast('✨ Quitando el fondo…', 20000);
+          try { foto = { blob: (await (await fondoMod()).quitarFondo(foto.blob)).blob, ext: 'webp' }; }
+          catch (e) { console.warn(e); toast('No pude quitar el fondo; guardo la foto normal.', 3000); }
+        }
+        cambios.foto_path = await subirFoto(p.id, foto);
+        viejo = p.foto_path;
       } catch (e) { return toast(errMsg(e), 4000); }
     }
-    if (await actualizar([p.id], cambios, '✓ Cambios guardados')) abrirHoja(p.id, 'ver');
+    if (await actualizar([p.id], cambios, '✓ Cambios guardados')) {
+      if (viejo) S.sb.storage.from(BUCKET).remove([viejo]);
+      abrirHoja(p.id, 'ver');
+    }
+  },
+  async fondoEd(d, el) {
+    const p = byId(d.id);
+    const url = S.urls[p.foto_path] && S.urls[p.foto_path].u;
+    if (!url) return toast('No encuentro la foto.');
+    el.disabled = true;
+    el.textContent = '✨ Quitando el fondo…';
+    try {
+      const r = await (await fondoMod()).quitarFondo(url.replace(/#cut$/, ''), (etapa, x) => {
+        el.textContent = etapa === 'descarga' ? `Bajando el quitafondos (solo la 1ª vez) ${Math.round(x * 100)}%` : '✨ Quitando el fondo…';
+      });
+      const viejo = p.foto_path;
+      const path = await subirFoto(p.id, { blob: r.blob, ext: 'webp' });
+      if (await actualizar([p.id], { foto_path: path }, '✨ Listo, foto sin fondo')) {
+        S.sb.storage.from(BUCKET).remove([viejo]);
+        abrirHoja(p.id, 'ver');
+      }
+    } catch (e) {
+      console.warn(e);
+      el.disabled = false;
+      el.textContent = '✨ Quitar el fondo a la foto actual';
+      toast(e.message === 'No encontré la prenda en la foto' ? e.message : 'No pude quitar el fondo: ' + errMsg(e), 4000);
+    }
   },
   async borrar(d) {
     const p = byId(d.id);
@@ -902,14 +998,17 @@ document.addEventListener('change', async (ev) => {
   const t = ev.target;
   if (t.id === 'f-tipo') { S.f.tipo = t.value; render(); }
   if (t.id === 'a-quick') { S.quick = t.checked; localStorage.setItem('quick', t.checked ? '1' : '0'); if (!t.checked) S.added = 0; }
+  if (t.id === 'a-auto') { S.autoFondo = t.checked; localStorage.setItem('autoFondo', t.checked ? '1' : '0'); }
   if (t.id === 'a-foto' && t.files[0]) {
     try {
-      toast('Preparando foto…', 1200);
+      const a = S.add;
       const blob = await comprimir(t.files[0]);
-      if (S.add.preview && S.add.preview.startsWith('blob:')) URL.revokeObjectURL(S.add.preview);
-      S.add.blob = blob;
-      S.add.preview = URL.createObjectURL(blob);
+      if (a.origPrev) URL.revokeObjectURL(a.origPrev);
+      if (a.sinFondo) URL.revokeObjectURL(a.sinFondo.url);
+      a.orig = blob; a.origPrev = URL.createObjectURL(blob); a.sinFondo = null;
+      a.blob = blob; a.preview = a.origPrev; a.ext = 'jpg'; a.fondo = '';
       render();
+      if (S.autoFondo) procesarFondo();
     } catch (e) { toast(errMsg(e), 4000); }
   }
 });
