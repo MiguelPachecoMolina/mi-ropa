@@ -40,6 +40,8 @@ const titulo = (p) => p.nombre || tipo(p.tipo).nombre;
 const dias = (iso) => Math.floor((Date.now() - new Date(iso).getTime()) / 86400000);
 const byId = (id) => S.prendas.find((p) => p.id === id);
 const foto = (p) => (S.urls[p.foto_path] ? S.urls[p.foto_path].u : '');
+const fotoAtras = (p) => (p.foto_atras_path && S.urls[p.foto_atras_path] ? S.urls[p.foto_atras_path].u : '');
+const LADO = { frente: 'foto_path', atras: 'foto_atras_path' };
 const fecha = (iso) => new Date(iso).toLocaleDateString('es-MX', { day: 'numeric', month: 'short' });
 
 function lugarTexto(p) {
@@ -98,7 +100,11 @@ async function cargar(silencioso) {
     if (p.error) throw p.error;
     S.tipos = t.data;
     S.prendas = p.data;
-    await firmar(S.prendas.map((x) => x.foto_path));
+    if (S.atrasOk === undefined) {
+      const r = await S.sb.from('prendas').select('foto_atras_path').limit(1);
+      S.atrasOk = !r.error;
+    }
+    await firmar(S.prendas.flatMap((x) => [x.foto_path, x.foto_atras_path]));
     render();
   } catch (e) {
     if (!silencioso) {
@@ -217,6 +223,7 @@ function tarjeta(p, opts = {}) {
   return `<button class="card ${opts.sel ? 'sel' : ''}" data-a="${opts.a || 'open'}" data-id="${p.id}">
     ${url ? `<img class="ph" src="${esc(url)}" loading="lazy" alt="">` : '<div class="ph"></div>'}
     <span class="dot"><i class="bg-${p.estado}"></i>${estadoTxt(p)}</span>
+    ${p.foto_atras_path ? '<span class="flipb" title="Tiene foto de atrás">↻</span>' : ''}
     ${opts.check ? `<span class="check">${opts.sel ? '✓' : ''}</span>` : ''}
     <div class="cap"><div class="t">${esc(titulo(p))}</div><div class="muted">${esc(opts.sub ?? lugarTexto(p))}</div></div>
   </button>`;
@@ -388,9 +395,27 @@ function prestadaA(p) {
 }
 
 /* ---------- Agregar ---------- */
+function nuevoSlot() {
+  return { blob: null, preview: '', ext: 'jpg', orig: null, origPrev: '', sinFondo: null, fondo: '', job: 0 };
+}
+const slotDe = (lado) => (lado === 'atras' ? S.add.atras : S.add);
+
+// Botones "Sin fondo / Original" debajo de cada foto de Agregar
+function chipsFoto(sl, lado) {
+  if (!sl.orig) return '';
+  const proc = sl.fondo === 'procesando';
+  return `<div class="chips" style="justify-content:center;padding-top:0">
+    ${sl.sinFondo ? `<button class="chip ${sl.ext === 'webp' ? 'on' : ''}" data-a="aver" data-lado="${lado}" data-v="webp">✨ Sin fondo</button>` : ''}
+    <button class="chip ${sl.ext === 'jpg' ? 'on' : ''}" data-a="aver" data-lado="${lado}" data-v="jpg">Original</button>
+    ${!sl.sinFondo && !proc ? `<button class="chip" data-a="afondo" data-lado="${lado}">✨ Quitar fondo</button>` : ''}
+    ${lado === 'atras' && !proc ? '<button class="chip" data-a="aquitarAtras">Quitar</button>' : ''}
+  </div>`;
+}
+
 function nuevoAdd(prev) {
   return {
     blob: null, preview: '', ext: 'jpg', orig: null, origPrev: '', sinFondo: null, fondo: '', job: 0,
+    atras: nuevoSlot(),
     tipo: prev ? prev.tipo : '',
     lugar: prev ? prev.lugar : S.aqui,
     estado: prev ? prev.estado : 'limpia',
@@ -402,18 +427,22 @@ function vAgregar() {
   if (!S.add) S.add = nuevoAdd();
   const a = S.add;
   const procesando = a.fondo === 'procesando';
-  const listo = a.blob && a.tipo && a.lugar && !procesando;
+  const listo = a.blob && a.tipo && a.lugar && !procesando && a.atras.fondo !== 'procesando';
+  const b = a.atras;
   return header('Agregar', BRUSH.agregar) + `
   <label class="photo-pick ${procesando ? 'busy' : ''}">
     ${a.preview ? `<img src="${a.preview}" alt="">` : `<div class="center"><div class="big">${ICON.camara}</div><div><b>Tomar foto</b></div><div class="muted small">o elegir de tus fotos</div></div>`}
     ${procesando ? `<div class="fondo-msg"><span class="spin"></span><span id="fondo-prog">Quitando el fondo…</span></div>` : ''}
     <input type="file" id="a-foto" accept="image/*" ${procesando ? 'disabled' : ''}>
   </label>
-  ${a.orig ? `<div class="chips" style="justify-content:center;padding-top:0">
-    ${a.sinFondo ? `<button class="chip ${a.ext === 'webp' ? 'on' : ''}" data-a="aver" data-v="webp">✨ Sin fondo</button>` : ''}
-    <button class="chip ${a.ext === 'jpg' ? 'on' : ''}" data-a="aver" data-v="jpg">Foto original</button>
-    ${!a.sinFondo && !procesando ? `<button class="chip" data-a="afondo">✨ Quitar fondo</button>` : ''}
-  </div>` : ''}
+  ${chipsFoto(a, 'frente')}
+  ${S.atrasOk && a.orig ? `
+  <label class="photo-pick atras-pick ${b.fondo === 'procesando' ? 'busy' : ''}">
+    ${b.preview ? `<img src="${b.preview}" alt="">` : `<div class="center small"><div style="font-size:26px">↻</div><b>Foto de atrás</b><div class="muted">opcional, si tiene diseño atrás</div></div>`}
+    ${b.fondo === 'procesando' ? `<div class="fondo-msg"><span class="spin"></span><span id="fondo-prog-atras">Quitando el fondo…</span></div>` : ''}
+    <input type="file" id="a-foto-atras" accept="image/*" ${b.fondo === 'procesando' ? 'disabled' : ''}>
+  </label>
+  ${chipsFoto(b, 'atras')}` : ''}
   <div class="wrap" style="padding-top:0;padding-bottom:0">
     <label class="row" style="justify-content:flex-start;gap:10px;margin:0">
       <input type="checkbox" id="a-auto" style="width:22px;height:22px;flex:0 0 auto" ${S.autoFondo ? 'checked' : ''}>
@@ -481,27 +510,29 @@ let _fondo = null;
 const fondoMod = () => (_fondo ||= import('./vendor/fondo.mjs').catch((e) => { _fondo = null; throw e; }));
 
 // Quita el fondo de la foto de Agregar sin bloquear la pantalla.
-async function procesarFondo() {
-  const a = S.add;
-  if (!a || !a.orig) return;
+async function procesarFondo(lado = 'frente') {
+  if (!S.add) return;
+  const a = slotDe(lado);
+  const dueño = S.add;
+  if (!a.orig) return;
   const job = ++a.job;
   a.fondo = 'procesando';
   render();
   try {
     const mod = await fondoMod();
     const r = await mod.quitarFondo(a.orig, (etapa, x) => {
-      const el = $('#fondo-prog');
+      const el = $(lado === 'atras' ? '#fondo-prog-atras' : '#fondo-prog');
       if (!el) return;
       el.textContent = etapa === 'descarga'
         ? `Bajando el quitafondos (solo la 1ª vez, ~45 MB) ${Math.round(x * 100)}%`
         : etapa === 'cargando' ? 'Preparando…' : 'Quitando el fondo…';
     });
-    if (S.add !== a || job !== a.job) return URL.revokeObjectURL(r.url);
+    if (S.add !== dueño || job !== a.job) return URL.revokeObjectURL(r.url);
     a.sinFondo = r;
     a.blob = r.blob; a.preview = r.url + '#cut'; a.ext = 'webp'; a.fondo = 'listo';
   } catch (e) {
     console.warn(e);
-    if (S.add !== a || job !== a.job) return;
+    if (S.add !== dueño || job !== a.job) return;
     a.fondo = 'error';
     toast(e.message === 'No encontré la prenda en la foto'
       ? 'No encontré la prenda en la foto. Se queda la foto original.'
@@ -527,17 +558,25 @@ async function guardarPrenda() {
   try {
     const up = await S.sb.storage.from(BUCKET).upload(path, a.blob, { contentType: MIME[a.ext], upsert: false });
     if (up.error) throw up.error;
+    let pathAtras = null;
+    if (a.atras.blob) {
+      pathAtras = `${S.user.id}/${id}-atras.${a.atras.ext}`;
+      const up2 = await S.sb.storage.from(BUCKET).upload(pathAtras, a.atras.blob, { contentType: MIME[a.atras.ext], upsert: false });
+      if (up2.error) { await S.sb.storage.from(BUCKET).remove([path]); throw up2.error; }
+    }
     const fila = {
       id, foto_path: path, tipo: a.tipo, lugar: a.lugar, estado: a.estado,
       nombre: a.nombre.trim() || null, color: a.color.trim() || null, notas: a.notas.trim() || null,
       estilos: a.estilos, clima: a.clima,
     };
+    if (pathAtras) fila.foto_atras_path = pathAtras;
     const ins = await S.sb.from('prendas').insert(fila).select().single();
     if (ins.error) {
-      await S.sb.storage.from(BUCKET).remove([path]);
+      await S.sb.storage.from(BUCKET).remove([path, pathAtras].filter(Boolean));
       throw ins.error;
     }
     S.urls[path] = { u: a.preview, exp: Infinity };
+    if (pathAtras) S.urls[pathAtras] = { u: a.atras.preview, exp: Infinity };
     S.prendas.unshift(ins.data);
     S.added += 1;
     S.busy = false;
@@ -648,7 +687,9 @@ function hojaVer(p) {
   const puedeUsar = p.estado === 'limpia' || p.estado === 'usada';
   const fuera = p.lugar === 'prestada' || p.lugar === 'perdida';
   return `
-  ${url ? `<img class="hero" src="${esc(url)}" alt="">` : ''}
+  ${url && fotoAtras(p) ? `<div class="flip" data-a="girar"><img class="hero cara" src="${esc(url)}" alt="Frente"><img class="hero cara atras" src="${esc(fotoAtras(p))}" alt="Atrás"></div>
+    <div class="girar-row"><button class="chip" data-a="girar">↻ Girar</button><span class="muted small" id="lado-txt">Frente</span></div>`
+    : url ? `<img class="hero" src="${esc(url)}" alt="">` : ''}
   <h3>${esc(titulo(p))}</h3>
   <dl class="kv">
     <dt>Lugar</dt><dd>${esc(lugarTexto(p))} <span class="muted small">desde ${fecha(p.lugar_desde)}</span></dd>
@@ -708,7 +749,10 @@ function hojaEditar(p) {
   <input id="e-usos" type="number" inputmode="numeric" min="1" value="${p.usos_max || ''}">
   <label class="field">Notas</label><textarea id="e-notas">${esc(p.notas || '')}</textarea>
   <label class="field">Cambiar foto ${S.autoFondo ? '(se le quita el fondo)' : ''}</label><input id="e-foto" type="file" accept="image/*">
-  ${!esRecorte(p.foto_path) ? `<button class="btn sec" style="margin-top:10px" data-a="fondoEd" data-id="${p.id}">✨ Quitar el fondo a la foto actual</button>` : ''}
+  ${!esRecorte(p.foto_path) ? `<button class="btn sec" style="margin-top:10px" data-a="fondoEd" data-id="${p.id}" data-lado="frente">✨ Quitar el fondo a la foto actual</button>` : ''}
+  ${S.atrasOk ? `<label class="field">${p.foto_atras_path ? 'Cambiar foto de atrás' : 'Agregar foto de atrás'}</label><input id="e-foto-atras" type="file" accept="image/*">
+    ${p.foto_atras_path && !esRecorte(p.foto_atras_path) ? `<button class="btn sec" style="margin-top:10px" data-a="fondoEd" data-id="${p.id}" data-lado="atras">✨ Quitar el fondo a la foto de atrás</button>` : ''}
+    ${p.foto_atras_path ? `<button class="btn sec" style="margin-top:10px" data-a="sinAtras" data-id="${p.id}">Quitar la foto de atrás</button>` : ''}` : ''}
   <div style="margin-top:16px"><button class="btn" data-a="guardarEd" data-id="${p.id}">Guardar cambios</button>
   <button class="btn sec" data-a="ver" data-id="${p.id}">Cancelar</button>
   <button class="btn danger" data-a="borrar" data-id="${p.id}">Borrar prenda</button></div>`;
@@ -811,12 +855,13 @@ const A = {
   aclima(d) { tog(S.add.clima, d.v); render(); },
   guardar() { guardarPrenda(); },
   aver(d) {
-    const a = S.add;
+    const a = slotDe(d.lado);
     if (d.v === 'webp' && a.sinFondo) { a.blob = a.sinFondo.blob; a.preview = a.sinFondo.url + '#cut'; a.ext = 'webp'; }
     if (d.v === 'jpg' && a.orig) { a.blob = a.orig; a.preview = a.origPrev; a.ext = 'jpg'; }
     render();
   },
-  afondo() { procesarFondo(); },
+  afondo(d) { procesarFondo(d.lado); },
+  aquitarAtras() { S.add.atras = nuevoSlot(); render(); },
 
   // Hoja
   async use(d) {
@@ -866,9 +911,10 @@ const A = {
       estilos: [...document.querySelectorAll('input[name=e-estilo]:checked')].map((i) => i.value),
       clima: [...document.querySelectorAll('input[name=e-clima]:checked')].map((i) => i.value),
     };
-    const archivo = $('#e-foto').files[0];
-    let viejo = null;
-    if (archivo) {
+    const viejos = [];
+    for (const [input, col, sufijo] of [['#e-foto', 'foto_path', ''], ['#e-foto-atras', 'foto_atras_path', '-atras']]) {
+      const archivo = $(input) && $(input).files[0];
+      if (!archivo) continue;
       try {
         let foto = { blob: await comprimir(archivo), ext: 'jpg' };
         if (S.autoFondo) {
@@ -876,35 +922,56 @@ const A = {
           try { foto = { blob: (await (await fondoMod()).quitarFondo(foto.blob)).blob, ext: 'webp' }; }
           catch (e) { console.warn(e); toast('No pude quitar el fondo; guardo la foto normal.', 3000); }
         }
-        cambios.foto_path = await subirFoto(p.id, foto);
-        viejo = p.foto_path;
+        cambios[col] = await subirFoto(p.id + sufijo, foto);
+        if (p[col]) viejos.push(p[col]);
       } catch (e) { return toast(errMsg(e), 4000); }
     }
     if (await actualizar([p.id], cambios, '✓ Cambios guardados')) {
-      if (viejo) S.sb.storage.from(BUCKET).remove([viejo]);
+      if (viejos.length) S.sb.storage.from(BUCKET).remove(viejos);
       abrirHoja(p.id, 'ver');
     }
   },
+  async sinAtras(d) {
+    const p = byId(d.id);
+    const viejo = p.foto_atras_path;
+    if (await actualizar([p.id], { foto_atras_path: null }, 'Foto de atrás quitada')) {
+      S.sb.storage.from(BUCKET).remove([viejo]);
+      abrirHoja(p.id, 'editar');
+    }
+  },
+  girar() {
+    const f = $('.flip');
+    if (!f || f.classList.contains('girando')) return;
+    f.classList.add('girando');
+    setTimeout(() => {
+      f.classList.toggle('vuelta');
+      const t = $('#lado-txt');
+      if (t) t.textContent = f.classList.contains('vuelta') ? 'Atrás' : 'Frente';
+      f.classList.remove('girando');
+    }, 200);
+  },
   async fondoEd(d, el) {
     const p = byId(d.id);
-    const url = S.urls[p.foto_path] && S.urls[p.foto_path].u;
+    const col = LADO[d.lado || 'frente'];
+    const url = S.urls[p[col]] && S.urls[p[col]].u;
     if (!url) return toast('No encuentro la foto.');
+    const textoBtn = el.textContent;
     el.disabled = true;
     el.textContent = '✨ Quitando el fondo…';
     try {
       const r = await (await fondoMod()).quitarFondo(url.replace(/#cut$/, ''), (etapa, x) => {
         el.textContent = etapa === 'descarga' ? `Bajando el quitafondos (solo la 1ª vez) ${Math.round(x * 100)}%` : '✨ Quitando el fondo…';
       });
-      const viejo = p.foto_path;
-      const path = await subirFoto(p.id, { blob: r.blob, ext: 'webp' });
-      if (await actualizar([p.id], { foto_path: path }, '✨ Listo, foto sin fondo')) {
+      const viejo = p[col];
+      const path = await subirFoto(p.id + (col === 'foto_path' ? '' : '-atras'), { blob: r.blob, ext: 'webp' });
+      if (await actualizar([p.id], { [col]: path }, '✨ Listo, foto sin fondo')) {
         S.sb.storage.from(BUCKET).remove([viejo]);
         abrirHoja(p.id, 'ver');
       }
     } catch (e) {
       console.warn(e);
       el.disabled = false;
-      el.textContent = '✨ Quitar el fondo a la foto actual';
+      el.textContent = textoBtn;
       toast(e.message === 'No encontré la prenda en la foto' ? e.message : 'No pude quitar el fondo: ' + errMsg(e), 4000);
     }
   },
@@ -913,7 +980,7 @@ const A = {
     if (!confirm(`¿Borrar "${titulo(p)}" para siempre?`)) return;
     const { error } = await S.sb.from('prendas').delete().eq('id', p.id);
     if (error) return toast(errMsg(error), 4000);
-    await S.sb.storage.from(BUCKET).remove([p.foto_path]);
+    await S.sb.storage.from(BUCKET).remove([p.foto_path, p.foto_atras_path].filter(Boolean));
     S.prendas = S.prendas.filter((x) => x.id !== p.id);
     cerrarHoja();
     toast('Prenda borrada');
@@ -999,19 +1066,30 @@ document.addEventListener('change', async (ev) => {
   if (t.id === 'f-tipo') { S.f.tipo = t.value; render(); }
   if (t.id === 'a-quick') { S.quick = t.checked; localStorage.setItem('quick', t.checked ? '1' : '0'); if (!t.checked) S.added = 0; }
   if (t.id === 'a-auto') { S.autoFondo = t.checked; localStorage.setItem('autoFondo', t.checked ? '1' : '0'); }
-  if (t.id === 'a-foto' && t.files[0]) {
+  if ((t.id === 'a-foto' || t.id === 'a-foto-atras') && t.files[0]) {
+    const lado = t.id === 'a-foto' ? 'frente' : 'atras';
     try {
-      const a = S.add;
+      const a = slotDe(lado);
       const blob = await comprimir(t.files[0]);
       if (a.origPrev) URL.revokeObjectURL(a.origPrev);
       if (a.sinFondo) URL.revokeObjectURL(a.sinFondo.url);
       a.orig = blob; a.origPrev = URL.createObjectURL(blob); a.sinFondo = null;
       a.blob = blob; a.preview = a.origPrev; a.ext = 'jpg'; a.fondo = '';
       render();
-      if (S.autoFondo) procesarFondo();
+      if (S.autoFondo) procesarFondo(lado);
     } catch (e) { toast(errMsg(e), 4000); }
   }
 });
+
+// Deslizar a los lados sobre la foto también la gira.
+let _tx = null;
+document.addEventListener('touchstart', (ev) => { _tx = ev.target.closest('.flip') ? ev.touches[0].clientX : null; }, { passive: true });
+document.addEventListener('touchend', (ev) => {
+  if (_tx === null) return;
+  const dx = ev.changedTouches[0].clientX - _tx;
+  _tx = null;
+  if (Math.abs(dx) > 40) A.girar();
+}, { passive: true });
 
 // Al volver a la app, trae cambios hechos desde otro lado.
 document.addEventListener('visibilitychange', () => {

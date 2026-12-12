@@ -309,3 +309,17 @@ img[src*=".webp?"], img[src$="#cut"] {
 .fondo-msg #fondo-prog { overflow: hidden; text-overflow: ellipsis; }
 .spin { width: 16px; height: 16px; border-radius: 50%; border: 2px solid var(--line); border-top-color: var(--ink); animation: girar .8s linear infinite; flex: none; }
 @keyframes girar { to { transform: rotate(360deg); } }
+
+/* Foto de atrás */
+.photo-pick.atras-pick { width: 56%; margin: 6px auto 8px; border-radius: 22px; }
+.photo-pick.atras-pick .center { padding: 14px; }
+.card .flipb {
+  position: absolute; top: 14px; right: 14px; width: 28px; height: 28px; border-radius: 50%; display: grid; place-items: center;
+  font-size: 15px; font-weight: 700; background: var(--glass); backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px);
+}
+.card .check ~ .flipb, .card .flipb:has(~ .check) { display: none; }
+.flip { position: relative; cursor: pointer; transition: transform .2s ease-in; touch-action: pan-y; }
+.flip.girando { transform: perspective(900px) rotateY(90deg) scale(.96); }
+.flip .cara.atras, .flip.vuelta .cara:not(.atras) { display: none; }
+.flip.vuelta .cara.atras { display: block; }
+.girar-row { display: flex; align-items: center; justify-content: center; gap: 12px; margin-top: 10px; }
