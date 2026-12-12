@@ -4,7 +4,8 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>Mi Ropa</title>
-  <meta name="theme-color" content="#2f5d50">
+  <meta name="theme-color" content="#e8e6e2">
+  <script>try{var t=localStorage.getItem('tema');if(t)document.documentElement.dataset.theme=t;var d=t?t==='dark':matchMedia('(prefers-color-scheme: dark)').matches;document.querySelector('meta[name=theme-color]').content=d?'#151515':'#e8e6e2'}catch(e){}</script>
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="default">
@@ -12,9 +13,13 @@
   <link rel="apple-touch-icon" href="icons/icon-180.png">
   <link rel="icon" href="icons/icon-192.png">
   <link rel="manifest" href="manifest.webmanifest">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Anton&family=Kaushan+Script&family=Mr+Dafoe&family=Inter:wght@400;500;600;700;900&display=swap">
   <link rel="stylesheet" href="styles.css">
 </head>
 <body>
+  <div class="bgart" aria-hidden="true"><div class="a1">au<br>then<br>tic</div><div class="a2">FOREVER</div><div class="a3">streetwear</div><svg class="a4" viewBox="0 0 150 340" fill="none" stroke="currentColor" stroke-width="16"><path d="M20 0 Q50 40 20 85 T20 170 T20 255 T20 340 M75 0 Q105 40 75 85 T75 170 T75 255 T75 340 M130 0 Q160 40 130 85 T130 170 T130 255 T130 340"/></svg><div class="a5">MI ROPA</div><div class="grain"></div></div>
   <div id="app"><div class="center muted">Cargando…</div></div>
   <div id="sheet" class="sheet-wrap" hidden></div>
   <div id="toast" class="toast" hidden></div>
