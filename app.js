@@ -25,6 +25,7 @@ const S = {
   quick: localStorage.getItem('quick') === '1',
   added: 0,
   busy: false,
+  modo: localStorage.getItem('modo') === 'perchero' ? 'perchero' : 'grid',
 };
 S.f.lugar = S.aqui;
 
@@ -120,7 +121,7 @@ async function firmar(paths) {
 function renderSetup() {
   $('#app').innerHTML = `
   <div class="login">
-    <h1>Mi Ropa</h1>
+    ${titulo1('Mi ropa', 'bienvenido')}
     <p class="muted">Falta conectar la app con tu proyecto de Supabase. Copia estos dos datos de Supabase › Project Settings › API Keys.</p>
     <label class="field">Project URL</label>
     <input id="s-url" placeholder="https://xxxx.supabase.co" autocapitalize="off" autocorrect="off">
@@ -134,7 +135,7 @@ function renderSetup() {
 function renderLogin() {
   $('#app').innerHTML = `
   <form class="login" id="login">
-    <h1>Mi Ropa</h1>
+    ${titulo1('Mi ropa', 'tu estilo')}
     <p class="muted">Entra con el correo y la contraseña de tu usuario de Supabase.</p>
     <label class="field">Correo</label>
     <input id="l-mail" type="email" autocomplete="username" autocapitalize="off" required>
@@ -158,12 +159,41 @@ function renderLogin() {
 }
 
 /* ---------- estructura general ---------- */
+const ICON = {
+  ropa: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"><path d="M8 3 4 6l2 4 2-1v12h8V9l2 1 2-4-4-3c-1 2-2.5 3-4 3S9 5 8 3z"/></svg>',
+  outfit: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><rect x="4" y="3" width="16" height="7" rx="2"/><rect x="4" y="12" width="16" height="9" rx="2"/></svg>',
+  agregar: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>',
+  empacar: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"><path d="M6 8a6 6 0 0 1 12 0v12H6z"/><path d="M9 8V6a3 3 0 0 1 6 0v2M9 14h6"/></svg>',
+  lavar: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><rect x="4" y="3" width="16" height="18" rx="3"/><circle cx="12" cy="13" r="4.5"/><path d="M7 6.5h2"/></svg>',
+  perchero: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 7a2 2 0 1 1 2-2M12 7v1l9 6H3l9-6"/></svg>',
+  grid: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="4" y="4" width="7" height="7" rx="2"/><rect x="13" y="4" width="7" height="7" rx="2"/><rect x="4" y="13" width="7" height="7" rx="2"/><rect x="13" y="13" width="7" height="7" rx="2"/></svg>',
+  moon: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M20 14.5A8 8 0 0 1 9.5 4 8 8 0 1 0 20 14.5z"/></svg>',
+  sun: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M2 12h2M20 12h2M5 5l1.4 1.4M17.6 17.6 19 19M5 19l1.4-1.4M17.6 6.4 19 5"/></svg>',
+  mas: '<svg viewBox="0 0 24 24" fill="currentColor"><circle cx="5" cy="12" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="19" cy="12" r="2"/></svg>',
+  azar: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7h3c5 0 7 10 12 10h3M3 17h3c2 0 3.5-1.6 4.7-3.6M13.3 9.6C14.5 7.6 16 7 18 7h3M18 4l3 3-3 3M18 14l3 3-3 3"/></svg>',
+  lupa: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><circle cx="11" cy="11" r="6.5"/><path d="m16 16 4 4"/></svg>',
+  filtro: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2"/><circle cx="10" cy="17" r="2"/></svg>',
+  camara: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"><path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/></svg>',
+};
+const SWASH = '<svg viewBox="0 0 200 12" preserveAspectRatio="none" aria-hidden="true"><path d="M2 10 Q90 2 198 4" stroke="currentColor" stroke-width="3.5" fill="none" stroke-linecap="round"/></svg>';
+const BRUSH = { ropa: 'tu estilo', perchero: 'desliza', outfit: 'daily fit', agregar: 'new drop', empacar: 'on the go', lavar: 'fresh' };
+
+function oscuro() {
+  const t = document.documentElement.dataset.theme;
+  return t ? t === 'dark' : matchMedia('(prefers-color-scheme: dark)').matches;
+}
+function titulo1(t, brocha) {
+  return `<div class="ttl"><h1>${t}</h1>${brocha ? `<span class="brush" aria-hidden="true">${brocha}${SWASH}</span>` : ''}</div>`;
+}
+
 function render() {
   if (!S.user) return;
-  const vistas = { ropa: vRopa, agregar: vAgregar, empacar: vEmpacar, lavar: vLavar };
-  const tabs = [['ropa', '👕', 'Mi ropa'], ['agregar', '📷', 'Agregar'], ['empacar', '🎒', 'Empacar'], ['lavar', '🫧', 'Lavar']];
+  const vistas = { ropa: vRopa, outfit: vOutfit, agregar: vAgregar, empacar: vEmpacar, lavar: vLavar };
+  const tabs = [['ropa', 'Clóset'], ['outfit', 'Outfit'], ['agregar', 'Agregar'], ['empacar', 'Empacar'], ['lavar', 'Lavar']];
   $('#app').innerHTML = vistas[S.view]() + `
-  <nav class="tabs">${tabs.map(([v, i, t]) => `<button data-a="nav" data-v="${v}" class="${S.view === v ? 'on' : ''}"><span class="i">${i}</span>${t}</button>`).join('')}</nav>`;
+  <nav class="tabs">${tabs.map(([v, t]) => `<button data-a="nav" data-v="${v}" class="${S.view === v ? 'on' : ''}">${ICON[v]}${t}</button>`).join('')}</nav>`;
+  if (S.view === 'ropa' && S.modo === 'perchero') initRack();
+  if (S.view === 'outfit') initStrips();
   if (S.sheet) renderSheet();
 }
 
@@ -171,16 +201,21 @@ function segAqui() {
   return `<div class="seg">${CASAS.map((c) => `<button data-a="aqui" data-v="${c}" class="${S.aqui === c ? 'on' : ''}">${L[c]}</button>`).join('')}</div>`;
 }
 
-function header(t) {
-  return `<header class="top"><h1>${t}</h1><div class="row" style="flex:0 0 auto">${segAqui()}<button class="iconbtn" data-a="menu" aria-label="Opciones">⋯</button></div></header>`;
+function header(t, brocha) {
+  return `<header class="top"><div class="brand">Mi Ropa<small>Clóset personal</small></div>
+  <div class="tr">${segAqui()}<button class="iconbtn" data-a="tema" aria-label="Cambiar a modo ${oscuro() ? 'claro' : 'negro'}">${oscuro() ? ICON.sun : ICON.moon}</button><button class="iconbtn" data-a="menu" aria-label="Opciones">${ICON.mas}</button></div></header>
+  ${titulo1(t, brocha)}`;
+}
+
+function estadoTxt(p) {
+  return E[p.estado] + (p.estado === 'usada' ? ` ${p.usos_actuales}/${maxUsos(p)}` : '');
 }
 
 function tarjeta(p, opts = {}) {
   const url = foto(p);
-  const usos = p.estado === 'usada' ? ` · ${p.usos_actuales}/${maxUsos(p)}` : '';
   return `<button class="card ${opts.sel ? 'sel' : ''}" data-a="${opts.a || 'open'}" data-id="${p.id}">
     ${url ? `<img class="ph" src="${esc(url)}" loading="lazy" alt="">` : '<div class="ph"></div>'}
-    <span class="dot bg-${p.estado}">${E[p.estado]}${usos}</span>
+    <span class="dot"><i class="bg-${p.estado}"></i>${estadoTxt(p)}</span>
     ${opts.check ? `<span class="check">${opts.sel ? '✓' : ''}</span>` : ''}
     <div class="cap"><div class="t">${esc(titulo(p))}</div><div class="muted">${esc(opts.sub ?? lugarTexto(p))}</div></div>
   </button>`;
@@ -196,42 +231,155 @@ function fila(p, accion, texto, sub) {
 }
 
 /* ---------- Mi ropa ---------- */
-function vRopa() {
+function filtrar(sinLugar) {
   const f = S.f;
-  const cuenta = (l) => S.prendas.filter((p) => p.lugar === l).length;
   const q = f.q.trim().toLowerCase();
-  const lista = S.prendas.filter((p) =>
-    (f.lugar === 'todas' || p.lugar === f.lugar) &&
+  return S.prendas.filter((p) =>
+    (sinLugar || f.lugar === 'todas' || p.lugar === f.lugar) &&
     (!f.estado || p.estado === f.estado) &&
     (!f.tipo || p.tipo === f.tipo) &&
     (!q || [p.nombre, p.color, p.notas, tipo(p.tipo).nombre, p.prestada_a].some((x) => x && x.toLowerCase().includes(q))));
+}
+// Filtros extra activos (el lugar de siempre es "donde estoy", no cuenta).
+const nFiltros = () => (S.f.lugar !== S.aqui ? 1 : 0) + (S.f.estado ? 1 : 0) + (S.f.tipo ? 1 : 0);
 
+function vRopa() {
+  const f = S.f;
+  const lista = filtrar();
+  const n = nFiltros();
   const avisos = S.prendas
     .filter((p) => p.lugar === 'prestada' && dias(p.lugar_desde) > DIAS_PRESTADA)
-    .map((p) => `<div class="alert" data-a="open" data-id="${p.id}">⚠️ <b>${esc(prestadaA(p))}</b> tiene tu ${esc(titulo(p).toLowerCase())} desde hace ${dias(p.lugar_desde)} días.</div>`)
+    .map((p) => `<button class="aviso" data-a="open" data-id="${p.id}"><i class="bg-usada"></i><span><b>${esc(prestadaA(p))}</b> tiene tu ${esc(titulo(p).toLowerCase())} · ${dias(p.lugar_desde)} días</span></button>`)
     .join('');
+  const resumen = [
+    f.lugar === 'todas' ? 'En todos lados' : `En ${L[f.lugar]}`,
+    f.estado && ESTADOS.find(([v]) => v === f.estado)[1],
+    f.tipo && tipo(f.tipo).nombre,
+  ].filter(Boolean).join(' · ');
 
+  const barra = `<div class="toolbar">
+    <label class="buscar">${ICON.lupa}<input id="f-q" type="search" placeholder="Buscar" value="${esc(f.q)}" autocomplete="off"></label>
+    <button class="tbtn ${n ? 'on' : ''}" data-a="filtros" aria-label="Filtros">${ICON.filtro}${n ? `<b>${n}</b>` : ''}</button>
+    <button class="tbtn" data-a="modo" data-v="${S.modo === 'perchero' ? 'grid' : 'perchero'}" aria-label="${S.modo === 'perchero' ? 'Ver en cuadrícula' : 'Ver en perchero'}">${S.modo === 'perchero' ? ICON.grid : ICON.perchero}</button>
+  </div>`;
+
+  const cuerpo = !lista.length
+    ? `<div class="empty">${S.prendas.length ? `Nada con estos filtros.<br><br><button class="chip" data-a="flimpiar">Quitar filtros</button>` : 'Aún no registras ropa.<br><br><button class="btn" data-a="nav" data-v="agregar">Agregar mi primera prenda</button>'}</div>`
+    : S.modo === 'perchero' ? perchero(lista)
+    : `<div class="grid">${lista.map((p, i) => tarjeta(p, CASAS.includes(f.lugar) ? { sub: tipo(p.tipo).nombre } : {}).replace('class="card ', `style="animation-delay:${Math.min(i, 12) * 40}ms" class="card `)).join('')}</div>`;
+
+  return header('Mi clóset', BRUSH[S.modo === 'perchero' ? 'perchero' : 'ropa']) + `
+  <div class="kicker"><span>${esc(resumen)}</span><span>${lista.length} prenda${lista.length === 1 ? '' : 's'}</span></div>
+  ${avisos}${barra}${cuerpo}`;
+}
+
+function hojaFiltros() {
+  const f = S.f;
+  const cuenta = (l) => (l === 'todas' ? S.prendas.length : S.prendas.filter((p) => p.lugar === l).length);
+  const lugares = [['todas', 'Todas'], ...LUGARES].filter(([v]) => v === 'todas' || CASAS.includes(v) || cuenta(v) || f.lugar === v);
   const tiposUsados = S.tipos.filter((t) => S.prendas.some((p) => p.tipo === t.clave));
+  const total = filtrar().length;
+  return `<h3>Filtros</h3>
+  <div class="block"><div class="lbl">Dónde</div><div class="chips wrapchips">${lugares.map(([v, t]) => `<button class="chip ${f.lugar === v ? 'on' : ''}" data-a="flugar" data-v="${v}">${t} <b>${cuenta(v)}</b></button>`).join('')}</div></div>
+  <div class="block"><div class="lbl">Cómo está</div><div class="chips wrapchips"><button class="chip ${!f.estado ? 'on' : ''}" data-a="festado" data-v="">Todas</button>${ESTADOS.map(([v, t]) => `<button class="chip ${f.estado === v ? 'on' : ''}" data-a="festado" data-v="${v}">${t}</button>`).join('')}</div></div>
+  <div class="block"><div class="lbl">Tipo</div><div class="chips wrapchips"><button class="chip ${!f.tipo ? 'on' : ''}" data-a="ftipo" data-v="">Todos</button>${tiposUsados.map((t) => `<button class="chip ${f.tipo === t.clave ? 'on' : ''}" data-a="ftipo" data-v="${t.clave}">${esc(t.nombre)}</button>`).join('')}</div></div>
+  <div class="btngrid" style="margin-top:18px"><button class="btn sec" data-a="flimpiar">Limpiar</button><button class="btn" data-a="cerrar">Ver ${total} prenda${total === 1 ? '' : 's'}</button></div>`;
+}
 
-  return header('Mi ropa') + avisos + `
-  <div class="chips">
-    <button class="chip ${f.lugar === 'todas' ? 'on' : ''}" data-a="flugar" data-v="todas">Todas <b>${S.prendas.length}</b></button>
-    ${LUGARES.map(([v, t]) => {
-      const n = cuenta(v);
-      if (!n && !CASAS.includes(v) && f.lugar !== v) return '';
-      return `<button class="chip ${f.lugar === v ? 'on' : ''}" data-a="flugar" data-v="${v}">${t} <b>${n}</b></button>`;
-    }).join('')}
-  </div>
-  <div class="chips" style="padding-top:0">
-    <button class="chip ${!f.estado ? 'on' : ''}" data-a="festado" data-v="">Todos</button>
-    ${ESTADOS.map(([v, t]) => `<button class="chip ${f.estado === v ? 'on' : ''}" data-a="festado" data-v="${v}">${t}</button>`).join('')}
-  </div>
-  <div class="filters row">
-    <select id="f-tipo"><option value="">Todos los tipos</option>${tiposUsados.map((t) => `<option value="${t.clave}" ${f.tipo === t.clave ? 'selected' : ''}>${esc(t.nombre)}</option>`).join('')}</select>
-    <input id="f-q" type="search" placeholder="Buscar…" value="${esc(f.q)}">
-  </div>
-  ${lista.length ? `<div class="grid">${lista.map((p) => tarjeta(p)).join('')}</div>`
-    : `<div class="empty">${S.prendas.length ? 'Nada con estos filtros.' : 'Aún no registras ropa.<br><br><button class="btn" data-a="nav" data-v="agregar">📷 Agregar mi primera prenda</button>'}</div>`}`;
+/* ---------- Perchero: tu ropa colgada, se balancea al deslizar ---------- */
+const GANCHO = '<svg class="hook" viewBox="0 0 150 62" fill="none" stroke="currentColor" stroke-width="4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M75 30 Q75 18 84 15 Q94 12 92 2"/><path d="M75 30 L12 56 Q6 60 14 60 H136 Q144 60 138 56 L75 30"/></svg>';
+
+function perchero(lista) {
+  return `<div class="rackwrap"><div class="rail"></div>
+    <div class="rack" id="rack">${lista.map((p) => {
+      const url = foto(p);
+      return `<button class="hang" data-a="open" data-id="${p.id}" aria-label="${esc(titulo(p))}"><span class="sw">${GANCHO}${url ? `<img src="${esc(url)}" loading="lazy" alt="">` : '<span class="noimg"></span>'}</span></button>`;
+    }).join('')}</div><div class="floor"></div></div>
+  <div class="rinfo" id="rinfo"></div>
+  <div class="rnav"><button class="round" data-a="rpaso" data-v="-1" aria-label="Anterior">‹</button><span class="count" id="rcount"></span><button class="round" data-a="rpaso" data-v="1" aria-label="Siguiente">›</button></div>`;
+}
+
+function initRack() {
+  const r = $('#rack');
+  if (!r || !r.children.length) return;
+  const hs = [...r.children];
+  const w = hs[0].offsetWidth;
+  let last = r.scrollLeft, vel = 0, cur = -1, raf = 0;
+  const frame = () => {
+    raf = 0;
+    if (!r.isConnected) return;
+    const mid = r.scrollLeft + r.clientWidth / 2;
+    vel = vel * 0.85 + (r.scrollLeft - last) * 0.15;
+    last = r.scrollLeft;
+    const giro = Math.max(-14, Math.min(14, -vel * 1.6));
+    hs.forEach((h) => {
+      const d = Math.min(Math.abs((h.offsetLeft + w / 2 - mid) / w), 2);
+      h.style.transform = `scale(${1 - d * 0.2}) translateY(${d * 14}px)`;
+      h.style.opacity = 1 - d * 0.35;
+      h.firstElementChild.style.transform = `rotate(${giro * (1 - d * 0.3)}deg)`;
+    });
+    const i = Math.max(0, Math.min(hs.length - 1, Math.round(r.scrollLeft / w)));
+    if (i !== cur) {
+      cur = i;
+      const p = byId(hs[i].dataset.id);
+      if (p) {
+        $('#rinfo').innerHTML = `<div class="n">${esc(titulo(p))}</div><div class="m"><span class="pill"><i class="bg-${p.estado}"></i>${estadoTxt(p)}</span><span>${esc(lugarTexto(p))}</span></div>`;
+        $('#rcount').textContent = `${i + 1} / ${hs.length}`;
+      }
+    }
+    if (Math.abs(vel) > 0.05) raf = requestAnimationFrame(frame);
+  };
+  r.addEventListener('scroll', () => { if (!raf) raf = requestAnimationFrame(frame); }, { passive: true });
+  r._paso = (n) => r.scrollBy({ left: n * w, behavior: 'smooth' });
+  if (S.rackPos) r.scrollLeft = S.rackPos;
+  r.addEventListener('scroll', () => { S.rackPos = r.scrollLeft; }, { passive: true });
+  frame();
+}
+
+/* ---------- Outfit de hoy ---------- */
+const GRUPOS = [
+  ['Arriba', ['playera', 'camisa', 'sudadera', 'chamarra', 'ropa_deporte']],
+  ['Abajo', ['pantalon', 'jeans', 'short']],
+  ['Calzado', ['tenis', 'zapatos']],
+];
+
+function vOutfit() {
+  const disp = S.prendas.filter((p) => p.lugar === S.aqui && (p.estado === 'limpia' || p.estado === 'usada'));
+  const filas = GRUPOS.map(([t, tipos], r) => {
+    const xs = disp.filter((p) => tipos.includes(p.tipo));
+    return `<div class="orow"><div class="olbl"><span>${t}</span><span id="ol${r}"></span></div>
+      ${xs.length ? `<div class="strip" data-row="${r}">${xs.map((p) => {
+        const url = foto(p);
+        return `<button class="tile" data-a="otile" data-id="${p.id}" aria-label="${esc(titulo(p))}">${url ? `<img src="${esc(url)}" loading="lazy" alt="">` : '<span class="noimg"></span>'}</button>`;
+      }).join('')}</div>` : `<p class="sub">No hay ${t.toLowerCase()} limpio en ${L[S.aqui]}.</p>`}</div>`;
+  }).join('');
+  return header('Outfit de hoy', BRUSH.outfit) + `
+  <div class="kicker"><span>Ropa limpia en ${L[S.aqui]}</span><span>Desliza cada fila</span></div>
+  ${filas}
+  <div class="octa"><button class="btn sec alt" data-a="oazar" aria-label="Sorpréndeme">${ICON.azar}</button>
+    <button class="btn" data-a="ousar" ${S.busy ? 'disabled' : ''}>${S.busy ? 'Guardando…' : 'Usar este outfit hoy'}</button></div>
+  <p class="center small muted" style="padding:14px 20px 0"><span class="sig">Upgrade your style</span></p>`;
+}
+
+function initStrips() {
+  S.outfit = S.outfit || {};
+  document.querySelectorAll('.strip').forEach((s) => {
+    const ts = [...s.children];
+    const paso = () => ts[0].offsetWidth + 10;
+    const upd = () => {
+      if (!s.isConnected) return;
+      const i = Math.max(0, Math.min(ts.length - 1, Math.round(s.scrollLeft / paso())));
+      ts.forEach((t, j) => t.classList.toggle('on', j === i));
+      const p = byId(ts[i].dataset.id);
+      S.outfit[s.dataset.row] = p.id;
+      $('#ol' + s.dataset.row).textContent = titulo(p);
+    };
+    const prev = ts.findIndex((t) => t.dataset.id === S.outfit[s.dataset.row]);
+    if (prev > 0) s.scrollLeft = prev * paso();
+    let raf = 0;
+    s.addEventListener('scroll', () => { if (!raf) raf = requestAnimationFrame(() => { raf = 0; upd(); }); }, { passive: true });
+    upd();
+  });
 }
 
 function prestadaA(p) {
@@ -253,9 +401,9 @@ function vAgregar() {
   if (!S.add) S.add = nuevoAdd();
   const a = S.add;
   const listo = a.blob && a.tipo && a.lugar;
-  return header('Agregar') + `
+  return header('Agregar', BRUSH.agregar) + `
   <label class="photo-pick">
-    ${a.preview ? `<img src="${a.preview}" alt="">` : '<div class="center"><div class="big">📷</div><div><b>Tomar foto</b></div><div class="muted small">o elegir de tus fotos</div></div>'}
+    ${a.preview ? `<img src="${a.preview}" alt="">` : `<div class="center"><div class="big">${ICON.camara}</div><div><b>Tomar foto</b></div><div class="muted small">o elegir de tus fotos</div></div>`}
     <input type="file" id="a-foto" accept="image/*">
   </label>
   ${S.quick && S.added ? `<p class="sub">⚡ Modo rápido: llevas <b>${S.added}</b> en esta tanda. El tipo y el lugar se quedan igual.</p>` : ''}
@@ -363,7 +511,7 @@ function vEmpacar() {
   const grupos = CASAS.map((c) => [c, mochila.filter((p) => p.destino === c)]).filter(([, l]) => l.length);
   const n = S.sel.size;
 
-  return header('Empacar') + `
+  return header('Empacar', BRUSH.empacar) + `
   ${grupos.map(([c, l]) => `
     <div class="alert info">
       🎒 <b>${l.length}</b> prenda${l.length === 1 ? '' : 's'} en la mochila rumbo a <b>${L[c]}</b>.
@@ -388,7 +536,7 @@ function vLavar() {
   const edo = aqui === 'edomex';
   const sucioFuera = S.prendas.filter((p) => p.lugar === otra(aqui) && p.estado === 'sucia').length;
 
-  return header('Lavar') + `
+  return header('Lavar', BRUSH.lavar) + `
   <h2 class="sec">Sucia en ${L[aqui]} <small>${sucias.length}</small></h2>
   <p class="sub">${sucias.length ? (edo ? 'Toca lo que le entregas a tu mamá.' : 'Toca lo que metes a la lavadora.') + ` <a href="#" data-a="lall">${n === sucias.length ? 'Quitar todas' : 'Todas'}</a>` : 'No hay nada sucio aquí. 🎉'}</p>
   ${sucias.length ? `<div class="grid">${sucias.map((p) => tarjeta(p, { a: 'lsel', check: true, sel: S.sel.has(p.id), sub: tipo(p.tipo).nombre })).join('')}</div>` : ''}
@@ -421,12 +569,13 @@ function cerrarHoja() {
 }
 
 function renderSheet() {
-  const p = byId(S.sheet.id);
-  if (!p) return cerrarHoja();
   const w = $('#sheet');
   const m = S.sheet.mode;
+  const p = byId(S.sheet.id);
+  if (!p && m !== 'filtros') return cerrarHoja();
   let cuerpo = '';
-  if (m === 'ver') cuerpo = hojaVer(p);
+  if (m === 'filtros') cuerpo = hojaFiltros();
+  else if (m === 'ver') cuerpo = hojaVer(p);
   else if (m === 'mover') cuerpo = hojaMover(p);
   else if (m === 'prestar') cuerpo = hojaPrestar(p);
   else if (m === 'mochila') cuerpo = hojaMochila(p);
@@ -446,7 +595,7 @@ function hojaVer(p) {
   <h3>${esc(titulo(p))}</h3>
   <dl class="kv">
     <dt>Lugar</dt><dd>${esc(lugarTexto(p))} <span class="muted small">desde ${fecha(p.lugar_desde)}</span></dd>
-    <dt>Estado</dt><dd><span class="pill bg-${p.estado}">${E[p.estado]}</span> <span class="muted small">usos ${p.usos_actuales}/${mx}</span></dd>
+    <dt>Estado</dt><dd><span class="pill"><i class="bg-${p.estado}"></i>${E[p.estado]}</span> <span class="muted small">usos ${p.usos_actuales}/${mx}</span></dd>
     <dt>Tipo</dt><dd>${esc(tipo(p.tipo).nombre)}</dd>
     ${p.color ? `<dt>Color</dt><dd>${esc(p.color)}</dd>` : ''}
     ${p.estilos && p.estilos.length ? `<dt>Estilo</dt><dd>${esc(p.estilos.join(', '))}</dd>` : ''}
@@ -537,7 +686,7 @@ const A = {
     boot();
   },
   nav(d) {
-    S.view = d.v; S.sel.clear(); S.dest = null;
+    S.view = d.v; S.sel.clear(); S.dest = null; S.rackPos = 0;
     render(); window.scrollTo(0, 0);
   },
   aqui(d) {
@@ -552,6 +701,45 @@ const A = {
     if (sal) await S.sb.auth.signOut();
   },
   flugar(d) { S.f.lugar = d.v; render(); },
+  ftipo(d) { S.f.tipo = d.v; render(); },
+  filtros() { abrirHoja(null, 'filtros'); },
+  flimpiar() { S.f.lugar = S.aqui; S.f.estado = ''; S.f.tipo = ''; S.f.q = ''; cerrarHoja(); render(); },
+  tema() {
+    const t = oscuro() ? 'light' : 'dark';
+    document.documentElement.dataset.theme = t;
+    localStorage.setItem('tema', t);
+    const m = document.querySelector('meta[name=theme-color]');
+    if (m) m.content = t === 'dark' ? '#151515' : '#e8e6e2';
+    render();
+  },
+  modo(d) { S.modo = d.v; S.rackPos = 0; localStorage.setItem('modo', d.v); render(); },
+  rpaso(d) { const r = $('#rack'); if (r && r._paso) r._paso(+d.v); },
+  otile(d, el) {
+    const s = el.parentElement;
+    s.scrollTo({ left: [...s.children].indexOf(el) * (el.offsetWidth + 10), behavior: 'smooth' });
+  },
+  oazar() {
+    document.querySelectorAll('.strip').forEach((s) => {
+      const n = s.children.length;
+      s.scrollTo({ left: Math.floor(Math.random() * n) * (s.children[0].offsetWidth + 10), behavior: 'smooth' });
+    });
+  },
+  async ousar() {
+    if (S.busy) return;
+    const ids = Object.values(S.outfit || {}).filter((id) => byId(id));
+    if (!ids.length) return toast('No hay prendas para usar.');
+    S.busy = true; render();
+    let ok = 0;
+    for (const id of ids) {
+      const { data, error } = await S.sb.rpc('la_use_hoy', { p_prenda: id });
+      if (error) { toast(errMsg(error), 4000); break; }
+      if (data && data.id) { S.prendas = S.prendas.map((x) => (x.id === data.id ? data : x)); ok += 1; }
+    }
+    S.busy = false;
+    S.outfit = {};
+    if (ok) toast(`Listo: ${ok} prenda${ok === 1 ? '' : 's'} marcada${ok === 1 ? '' : 's'} como usada${ok === 1 ? '' : 's'} hoy`);
+    render();
+  },
   festado(d) { S.f.estado = d.v; render(); },
   open(d) { abrirHoja(d.id); },
   ver(d) { abrirHoja(d.id, 'ver'); },
