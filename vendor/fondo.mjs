@@ -95,6 +95,55 @@ async function aWebp(canvas, calidad) {
   return new Blob([out], { type: 'image/webp' });
 }
 
+// Devuelve un Uint8Array (1 = no es fondo) si la orilla de la foto es de un
+// color parejo, o null si el fondo es variado (ahí solo manda el modelo).
+function fondoLiso(px, cola) {
+  const N = RES * RES, TOL = 12;
+  const orilla = [];
+  for (let x = 0; x < RES; x += 2) orilla.push(x, (RES - 1) * RES + x);
+  for (let y = 0; y < RES; y += 2) orilla.push(y * RES, y * RES + RES - 1);
+  const med = [0, 1, 2].map((c) => {
+    const v = orilla.map((i) => px[i * 4 + c]).sort((p, q) => p - q);
+    return v[v.length >> 1];
+  });
+  const lejos = (i) => Math.max(Math.abs(px[i * 4] - med[0]), Math.abs(px[i * 4 + 1] - med[1]), Math.abs(px[i * 4 + 2] - med[2]));
+  const parejos = orilla.filter((i) => lejos(i) <= TOL).length / orilla.length;
+  if (parejos < 0.8) return null;
+  const res = new Uint8Array(N).fill(1);
+  let ini = 0, tope = 0;
+  const meter = (i) => { if (res[i] && lejos(i) <= TOL) { res[i] = 0; cola[tope++] = i; } };
+  for (let x = 0; x < RES; x++) { meter(x); meter((RES - 1) * RES + x); }
+  for (let y = 0; y < RES; y++) { meter(y * RES); meter(y * RES + RES - 1); }
+  while (ini < tope) {
+    const i = cola[ini++], x = i % RES;
+    if (x > 0) meter(i - 1);
+    if (x < RES - 1) meter(i + 1);
+    if (i >= RES) meter(i - RES);
+    if (i < N - RES) meter(i + RES);
+  }
+  // Apertura (encoge y vuelve a crecer 4 px): borra rayas y bordes delgados
+  // del fondo que no son prenda, sin perder la forma de la prenda.
+  return crecer(crecer(res, 4, 0), 4, 1);
+}
+
+// Cuadro (2r+1)×(2r+1): con valor 0 encoge la máscara, con valor 1 la crece.
+function crecer(m, r, valor) {
+  const N = RES * RES, tmp = new Uint8Array(N), out = new Uint8Array(N);
+  for (const [src, dst, horizontal] of [[m, tmp, true], [tmp, out, false]]) {
+    for (let a = 0; a < RES; a++) {
+      let cuenta = 0;
+      const at = (b) => (horizontal ? a * RES + b : b * RES + a);
+      for (let b = 0; b < r && b < RES; b++) if (src[at(b)] === valor) cuenta++;
+      for (let b = 0; b < RES; b++) {
+        if (b + r < RES && src[at(b + r)] === valor) cuenta++;
+        if (b - r - 1 >= 0 && src[at(b - r - 1)] === valor) cuenta--;
+        dst[at(b)] = cuenta > 0 ? valor : 1 - valor;
+      }
+    }
+  }
+  return out;
+}
+
 /**
  * fuente: Blob/File de la foto o URL (firmada) de una foto ya guardada.
  * progreso(etapa, 0..1): 'descarga' | 'cargando' | 'procesando'
@@ -134,20 +183,27 @@ export async function quitarFondo(fuente, progreso) {
   //    considera prenda (alfa completo); solo el borde exterior queda suave.
   const umbral = 0.5;
   const cola = new Int32Array(N);
+
+  // 3·0. Fondo liso (foto de producto, pared, sábana): si casi toda la orilla
+  //      es del mismo color, todo lo que se conecta con la orilla y tiene ese
+  //      color es fondo. Esto rescata prendas del mismo tono que el fondo
+  //      (playera blanca sobre blanco) que el modelo a veces se salta.
+  const porColor = fondoLiso(px, cola);
   // 3a. Pedazos de "prenda" (alfa ≥ 0.5) conectados entre sí. Se quedan el más
   //     grande y los que midan al menos 10 % de él (p. ej. un par de calcetas);
   //     las manchitas sueltas del fondo se descartan.
   const etiqueta = new Int32Array(N);
   const tamaños = [0];
+  const esPrenda = (i) => salida[i] >= umbral || (porColor !== null && porColor[i] === 1);
   for (let i0 = 0; i0 < N; i0++) {
-    if (etiqueta[i0] || salida[i0] < umbral) continue;
+    if (etiqueta[i0] || !esPrenda(i0)) continue;
     const id = tamaños.length;
     let ini = 0, tope = 0;
     etiqueta[i0] = id; cola[tope++] = i0;
     while (ini < tope) {
       const i = cola[ini++], x = i % RES;
       for (const j of [x > 0 ? i - 1 : -1, x < RES - 1 ? i + 1 : -1, i - RES, i + RES]) {
-        if (j >= 0 && j < N && !etiqueta[j] && salida[j] >= umbral) { etiqueta[j] = id; cola[tope++] = j; }
+        if (j >= 0 && j < N && !etiqueta[j] && esPrenda(j)) { etiqueta[j] = id; cola[tope++] = j; }
       }
     }
     tamaños.push(tope);
