@@ -128,13 +128,75 @@ export async function quitarFondo(fuente, progreso) {
   const salida = res[s.outputNames[0]].data;
   progreso && progreso('procesando', 0.7);
 
-  // 3. Máscara (alfa) al tamaño de la foto; limpia halos tenues
+  // 3. Máscara (alfa). La prenda tiene que quedar sólida: en ropa clara o con
+  //    estampados deslavados el modelo a veces duda y deja manchas medio
+  //    transparentes. Todo lo que no se conecta con la orilla de la foto se
+  //    considera prenda (alfa completo); solo el borde exterior queda suave.
+  const umbral = 0.5;
+  const cola = new Int32Array(N);
+  // 3a. Pedazos de "prenda" (alfa ≥ 0.5) conectados entre sí. Se quedan el más
+  //     grande y los que midan al menos 10 % de él (p. ej. un par de calcetas);
+  //     las manchitas sueltas del fondo se descartan.
+  const etiqueta = new Int32Array(N);
+  const tamaños = [0];
+  for (let i0 = 0; i0 < N; i0++) {
+    if (etiqueta[i0] || salida[i0] < umbral) continue;
+    const id = tamaños.length;
+    let ini = 0, tope = 0;
+    etiqueta[i0] = id; cola[tope++] = i0;
+    while (ini < tope) {
+      const i = cola[ini++], x = i % RES;
+      for (const j of [x > 0 ? i - 1 : -1, x < RES - 1 ? i + 1 : -1, i - RES, i + RES]) {
+        if (j >= 0 && j < N && !etiqueta[j] && salida[j] >= umbral) { etiqueta[j] = id; cola[tope++] = j; }
+      }
+    }
+    tamaños.push(tope);
+  }
+  const mayor = Math.max(0, ...tamaños.slice(1));
+  const queda = tamaños.map((t, k) => k > 0 && t >= mayor * 0.1);
+  const prenda = new Uint8Array(N);
+  for (let i = 0; i < N; i++) if (queda[etiqueta[i]]) prenda[i] = 1;
+
+  // 3b. Rellena huecos: lo que no se conecta con la orilla de la foto es prenda.
+  const fuera = new Uint8Array(N);
+  {
+    let ini = 0, tope = 0;
+    const meter = (i) => { if (!fuera[i] && !prenda[i]) { fuera[i] = 1; cola[tope++] = i; } };
+    for (let x = 0; x < RES; x++) { meter(x); meter((RES - 1) * RES + x); }
+    for (let y = 0; y < RES; y++) { meter(y * RES); meter(y * RES + RES - 1); }
+    while (ini < tope) {
+      const i = cola[ini++], x = i % RES;
+      if (x > 0) meter(i - 1);
+      if (x < RES - 1) meter(i + 1);
+      if (i >= RES) meter(i - RES);
+      if (i < N - RES) meter(i + RES);
+    }
+  }
+
+  // 3c. Borde suave solo a 2 px de la prenda.
+  const cerca = new Uint8Array(N);
+  for (let i = 0; i < N; i++) {
+    if (!fuera[i]) continue;
+    const x = i % RES, y = (i / RES) | 0;
+    search: for (let dy = -2; dy <= 2; dy++) {
+      const yy = y + dy;
+      if (yy < 0 || yy >= RES) continue;
+      for (let dx = -2; dx <= 2; dx++) {
+        const xx = x + dx;
+        if (xx >= 0 && xx < RES && !fuera[yy * RES + xx]) { cerca[i] = 1; break search; }
+      }
+    }
+  }
   const mask = lienzo(RES, RES);
   const mc = mask.getContext('2d');
   const md = mc.createImageData(RES, RES);
   for (let i = 0; i < N; i++) {
-    let a = salida[i];
-    a = a < 0.08 ? 0 : a > 0.92 ? 1 : (a - 0.08) / 0.84;
+    let a = 1;
+    if (fuera[i]) {
+      if (!cerca[i]) { md.data[i * 4 + 3] = 0; continue; }
+      const v = salida[i];                    // borde suave: 0.15 → 0, 0.5 → 1
+      a = v < 0.15 ? 0 : Math.min(1, (v - 0.15) / 0.35);
+    }
     md.data[i * 4 + 3] = Math.round(a * 255);
   }
   mc.putImageData(md, 0, 0);

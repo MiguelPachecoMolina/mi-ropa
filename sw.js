@@ -1,5 +1,5 @@
 // Guarda la app en el celular para que abra rápido. Los datos siempre vienen de Supabase.
-const CACHE = 'mi-ropa-v6';
+const CACHE = 'mi-ropa-v7';
 const PESADOS = 'mi-ropa-modelos-v1'; // quitafondos: se baja una vez y se queda
 const ARCHIVOS = ['./', 'index.html', 'styles.css', 'app.js', 'config.js', 'vendor/supabase.js',
   'manifest.webmanifest', 'icons/icon-180.png', 'icons/icon-192.png', 'icons/icon-512.png'];
